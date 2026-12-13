@@ -188,6 +188,21 @@ ul.blog-manifest {
   margin-top: 2rem;
 }
 
+ul.social-links {
+  list-style: none;
+  padding-left: 0;
+  text-align: center;
+}
+
+ul.social-links li {
+  display: inline;
+}
+
+ul.social-links li + li::before {
+  content: " • ";
+  margin-inline: .5em;
+}
+
 ul.blog-manifest li {
   margin-top: 1rem;
   display: flex;

@@ -60,7 +60,40 @@ fn blog_manifest(entries: &[BlogEntry<'_>]) -> Html {
     views::base(
         None,
         html! {
-            h1 { "Blog" }
+            h1 { "Hi, I’m Chris!" }
+            p {
+                r#"
+                I’m a software engineer based in Gadigal Country (Sydney), Australia.
+                I have a decade of experience working full-stack in legacy codebases with tight compliance requirements and sensitive user data.
+                I’m passionate about accessibility, inclusivity, and the role that technology plays in society.
+                "#
+            }
+            p {
+                "I’m currently on break, but am open to roles with a small team and hands-on social impact."
+            }
+            p {
+                "In my personal life, I’m exploring embodiment through "
+                em { "shibari" }
+                r#"—the art of connection through rope.
+                I am grateful to everyone who has joined me on this journey.
+                You’re welcome to reach out if this aligns with you.
+                "#
+            }
+            p {
+                em { "tfae" }
+                " stands for "
+                em { "the following are equivalent" }
+                ": the act of linking disparate ideas together."
+            }
+            ul.social-links {
+                li {
+                    a href="https://www.linkedin.com/in/tfae/" { "LinkedIn" }
+                }
+                li {
+                    a href="https://instagram.com/tfae.tfae" { "Instagram" }
+                }
+            }
+            h2 { "Blog" }
             ul.blog-manifest {
                 @for entry in entries {
                     li {
