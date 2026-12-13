@@ -1,6 +1,6 @@
-use chrono::NaiveDate;
 use comrak::nodes::AstNode;
 use maud::{DOCTYPE, Html, Output, ToHtml, html};
+use time::{Date, macros::format_description};
 
 use crate::page::COMRAK_OPTIONS;
 
@@ -91,11 +91,20 @@ pub fn base(head_title: Option<String>, main: Html) -> Html {
     }
 }
 
-pub fn small_date(date: NaiveDate) -> Html {
+pub fn small_date(date: Date) -> Html {
+    let iso_date = date
+        .format(&format_description!("[year]-[month]-[day]"))
+        .expect("formatting a calendar date with this format cannot fail");
+    let display_date = date
+        .format(&format_description!(
+            "[month repr:long] [day padding:none], [year]"
+        ))
+        .expect("formatting a calendar date with this format cannot fail");
+
     html! {
         small {
-            time datetime=(date.format("%Y-%m-%d")) {
-                (date.format("%B %-d, %Y"))
+            time datetime=(iso_date) {
+                (display_date)
             }
         }
     }

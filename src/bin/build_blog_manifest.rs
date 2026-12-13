@@ -1,5 +1,4 @@
 use anyhow::{Result, ensure};
-use chrono::NaiveDate;
 use comrak::{Arena, nodes::AstNode};
 use itertools::Itertools;
 use lambda_fairy::{
@@ -11,6 +10,7 @@ use std::{
     env,
     io::{self, Write},
 };
+use time::{Date, macros::format_description};
 
 fn main() -> Result<()> {
     let args = env::args().collect::<Vec<_>>();
@@ -31,7 +31,7 @@ fn build(entries: &[(&str, &str, &str)]) -> Result<()> {
     let mut entries: Vec<BlogEntry> = entries
         .iter()
         .map(|&(date, slug, input_path)| {
-            let date = NaiveDate::parse_from_str(date, "%Y-%m-%d")?;
+            let date = Date::parse(date, &format_description!("[year]-[month]-[day]"))?;
             let page = Page::load(&arena, input_path)?;
             Ok(BlogEntry {
                 date,
@@ -77,7 +77,7 @@ fn blog_manifest(entries: &[BlogEntry<'_>]) -> Html {
 }
 
 struct BlogEntry<'a> {
-    date: NaiveDate,
+    date: Date,
     slug: String,
     title: &'a AstNode<'a>,
 }

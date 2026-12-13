@@ -1,5 +1,4 @@
 use anyhow::{Error, Result, ensure};
-use chrono::NaiveDate;
 use comrak::{
     self, Arena,
     nodes::{AstNode, NodeCodeBlock, NodeHtmlBlock, NodeValue},
@@ -16,6 +15,7 @@ use std::{
     str::{self, FromStr},
 };
 use syntect::{highlighting::ThemeSet, html::highlighted_html_for_string, parsing::SyntaxSet};
+use time::{Date, macros::format_description};
 
 fn main() -> Result<()> {
     let args = env::args().collect::<Vec<_>>();
@@ -191,7 +191,7 @@ fn blog_post(publish_date: PublishDate, page: Page<'_>) -> Html {
 
 enum PublishDate {
     Draft,
-    Published { date: NaiveDate },
+    Published { date: Date },
 }
 
 impl FromStr for PublishDate {
@@ -201,7 +201,7 @@ impl FromStr for PublishDate {
         if s == "0-draft-0" {
             Ok(PublishDate::Draft)
         } else {
-            let date = NaiveDate::parse_from_str(s, "%Y-%m-%d")?;
+            let date = Date::parse(s, &format_description!("[year]-[month]-[day]"))?;
             Ok(PublishDate::Published { date })
         }
     }
