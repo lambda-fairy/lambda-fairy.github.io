@@ -30,10 +30,10 @@ header {
 
 header h1 {
   width: var(--width);
-  font-size: calc(var(--width) / 6.25);
+  font-size: calc(var(--width) / 3);
   font-weight: 900;
   line-height: 1;
-  margin: .5em auto 0;
+  margin: 0 auto;
   color: white;
 }
 
@@ -41,12 +41,12 @@ header h1 a {
   color: inherit;
   text-decoration: inherit;
   position: relative;
-  bottom: -.45em;
+  bottom: -.425em;
   transition: bottom .5s;
 }
 
 header h1 a:hover, header h1 a:focus, header h1 a:active {
-  bottom: -.25em;
+  bottom: -.225em;
 }
 
 main {

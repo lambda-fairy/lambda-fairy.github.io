@@ -13,7 +13,7 @@ pub fn base(head_title: Option<String>, main: Markup) -> Markup {
                 (head_title)
                 " 〜 "
             }
-            "lambda fairy"
+            "the following are equivalent"
         }
         link rel="preconnect" href="https://fonts.googleapis.com";
         link rel="preconnect" href="https://fonts.gstatic.com" crossorigin;
@@ -25,7 +25,7 @@ pub fn base(head_title: Option<String>, main: Markup) -> Markup {
         header {
             h1 {
                 a href="/" {
-                    "lambda fairy"
+                    "tfae"
                 }
                 script {
                     (PreEscaped(r#"
