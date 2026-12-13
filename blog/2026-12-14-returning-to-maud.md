@@ -95,11 +95,13 @@ fn borrows_argument<'a>(name: &'a str) -> impl ToHtml + 'a {
 
 [^pedantry]: As mentioned in the RFC, this is technically incorrect, and should be `impl use<'a> ToHtml` instead.
 
-## Future: Context-aware escaping
+## Future: context-aware escaping
 
-Context-aware escaping is the bane of my existence.
+[Context-aware escaping][cae] is the bane of my existence.
 Every time it comes up, I spend hours thinking about different designs and get nothing else done.
 I would love to land it once and for all and never think about it again.
+
+[cae]: https://latte.nette.org/en/safety-first
 
 Jokes aside, context awareness is the observation that different parts of HTML syntax treat content differently.
 For example, inside a paragraph (`<p>`), it's invalid to have a literal `<` as that can close the paragraph prematurely.
@@ -129,6 +131,8 @@ And `<script>` elements don't accept HTML entities at all---they must use JavaSc
 </script>
 ```
 
+A context-aware template library has to model all these distinctions (and more), and expose them to the user in a way that makes sense.
+
 Ultimately, context-aware escaping is a huge API design problem.
 We have prior art in [`html/template`][html/template] and [Trusted Types][trusted_types], but still it's a lot of effort to translate these ideas into idiomatic Rust.
 It's an amazing feature, though, and I'm keen to add it to Maud next.
@@ -138,7 +142,7 @@ It's an amazing feature, though, and I'm keen to add it to Maud next.
 
 ## The purpose of Maud
 
-This leads to the question.
+This brings up an interesting question.
 Given all the high-quality HTML template libraries out there, what is the purpose of Maud?
 
 I think that **Maud excels for small-scale development**.
@@ -155,3 +159,5 @@ Someone who's adding a web frontend as a side project won't have an in-depth und
 Having the library enforce security makes web development more accessible, in the same way that Rust expands the audience for systems programming.
 
 It's an exciting time to return to Rust and Maud, and I'm looking forward to seeing where these ideas can go.
+
+[![Pinkie Pie, a pink pony, hugging Maud Pie, her gray sister.](/images/2026/pinkie-hug.jpg)](https://www.deviantart.com/tikrs007/art/Pinkie-Huggg-798402843)
