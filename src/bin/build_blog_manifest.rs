@@ -6,7 +6,7 @@ use lambda_fairy::{
     page::Page,
     views::{self, ComrakRemovePTags},
 };
-use maud::{html, Markup};
+use maud::{html, Html};
 use std::{
     env,
     io::{self, Write},
@@ -56,7 +56,7 @@ fn build(entries: &[(&str, &str, &str)]) -> Result<()> {
     Ok(())
 }
 
-fn blog_manifest(entries: &[BlogEntry<'_>]) -> Markup {
+fn blog_manifest(entries: &[BlogEntry<'_>]) -> Html {
     views::base(
         None,
         html! {

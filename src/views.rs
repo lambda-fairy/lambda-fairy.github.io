@@ -1,10 +1,10 @@
 use chrono::NaiveDate;
 use comrak::nodes::AstNode;
-use maud::{html, Markup, PreEscaped, Render, DOCTYPE};
+use maud::{html, Html, Output, ToHtml, DOCTYPE};
 
 use crate::page::COMRAK_OPTIONS;
 
-pub fn base(head_title: Option<String>, main: Markup) -> Markup {
+pub fn base(head_title: Option<String>, main: Html) -> Html {
     html! {
         (DOCTYPE)
         meta charset="utf-8";
@@ -28,7 +28,7 @@ pub fn base(head_title: Option<String>, main: Markup) -> Markup {
                     "tfae"
                 }
                 script {
-                    (PreEscaped(r#"
+                    (Html::from_already_escaped_const(r#"
                         const headerLink = document.currentScript.previousElementSibling;
                         headerLink.addEventListener('click', () => {
                             const bottom = window.getComputedStyle(headerLink).getPropertyValue('bottom');
@@ -56,7 +56,7 @@ pub fn base(head_title: Option<String>, main: Markup) -> Markup {
 
         script {
             // Inline SVG elements so that they can access custom fonts
-            (PreEscaped(r#"
+            (Html::from_already_escaped_const(r#"
                 async function inlineSVG(imgElement) {
                     const altText = imgElement.alt;
                     const placeholder = document.createElement('div');
@@ -91,7 +91,7 @@ pub fn base(head_title: Option<String>, main: Markup) -> Markup {
     }
 }
 
-pub fn small_date(date: NaiveDate) -> Markup {
+pub fn small_date(date: NaiveDate) -> Html {
     html! {
         small {
             time datetime=(date.format("%Y-%m-%d")) {
@@ -103,9 +103,12 @@ pub fn small_date(date: NaiveDate) -> Markup {
 
 pub struct Comrak<'a>(pub &'a AstNode<'a>);
 
-impl Render for Comrak<'_> {
-    fn render_to(&self, buffer: &mut String) {
-        comrak::format_html(self.0, &COMRAK_OPTIONS, buffer).unwrap();
+impl ToHtml for Comrak<'_> {
+    fn append_html_to(&self, output: &mut Output) {
+        let mut buffer = String::new();
+        comrak::format_html(self.0, &COMRAK_OPTIONS, &mut buffer).unwrap();
+        // XSS-SAFETY: Comrak output is generated from repository-authored Markdown.
+        output.push_already_escaped(&buffer);
     }
 }
 
@@ -113,17 +116,14 @@ impl Render for Comrak<'_> {
 /// extra `<p>` tag that we don't want most of the time.
 pub struct ComrakRemovePTags<'a>(pub &'a AstNode<'a>);
 
-impl Render for ComrakRemovePTags<'_> {
-    fn render(&self) -> Markup {
+impl ToHtml for ComrakRemovePTags<'_> {
+    fn append_html_to(&self, output: &mut Output) {
         let mut buffer = String::new();
         comrak::format_html(self.0, &COMRAK_OPTIONS, &mut buffer).unwrap();
         assert!(buffer.starts_with("<p>") && buffer.ends_with("</p>\n"));
-        PreEscaped(
-            buffer
-                .trim_start_matches("<p>")
-                .trim_end_matches("</p>\n")
-                .to_string(),
-        )
+        let content = buffer.trim_start_matches("<p>").trim_end_matches("</p>\n");
+        // XSS-SAFETY: Comrak output is generated from repository-authored Markdown.
+        output.push_already_escaped(content);
     }
 }
 
@@ -133,7 +133,7 @@ pub fn comrak_to_text<'a>(content: &'a AstNode<'a>) -> String {
     buffer
 }
 
-const ANALYTICS: PreEscaped<&str> = PreEscaped(
+const ANALYTICS: Html = Html::from_already_escaped_const(
     r#"
 <script src="//static.getclicky.com/js"></script><script>try{ clicky.init(100874553); }catch(e){}</script>
 <noscript><p><img alt="" width="1" height="1" src="//in.getclicky.com/100874553ns.gif"></p></noscript>

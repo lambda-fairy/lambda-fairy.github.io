@@ -4,18 +4,18 @@ version = "1.0.0"
 edition = "2021"
 
 [dependencies]
-anyhow = "*"
-chrono = "*"
-if_chain = "*"
-itertools = "*"
-once_cell = "*"
-maud = "*"
+anyhow = "1.0"
+chrono = "0.4"
+if_chain = "1.0"
+itertools = "0.15"
+once_cell = "1.21"
+maud = "0.28"
 
 [dependencies.comrak]
-version = "*"
+version = "1.4"
 default-features = false
 
 [dependencies.syntect]
-version = "*"
+version = "5.3"
 default-features = false
-features = ["assets", "dump-load", "html", "regex-onig"]
+features = ["default-syntaxes", "default-themes", "dump-load", "html", "regex-onig"]

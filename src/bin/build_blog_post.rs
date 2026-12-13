@@ -10,7 +10,7 @@ use lambda_fairy::{
     page::Page,
     views::{self, Comrak, ComrakRemovePTags},
 };
-use maud::{html, Markup, Render};
+use maud::{html, Html, Output, ToHtml};
 use std::{
     env, io,
     io::Write,
@@ -36,7 +36,7 @@ fn build(publish_date: &str, input_path: &str) -> Result<()> {
 
     let arena = Arena::new();
     let page = Page::load(&arena, input_path)?;
-    highlight_code(page.content);
+    highlight_code(page.content)?;
     expand_images(page.content);
 
     let markup = blog_post(publish_date, page);
@@ -48,7 +48,7 @@ fn build(publish_date: &str, input_path: &str) -> Result<()> {
     Ok(())
 }
 
-fn highlight_code<'a>(root: &'a AstNode<'a>) {
+fn highlight_code<'a>(root: &'a AstNode<'a>) -> Result<()> {
     let ss = SyntaxSet::load_defaults_newlines();
     let ts = ThemeSet::load_defaults();
     let theme = &ts.themes["InspiredGitHub"];
@@ -69,18 +69,16 @@ fn highlight_code<'a>(root: &'a AstNode<'a>) {
                 literal.push('\n');
             }
 
-            let mut html = highlighted_html_for_string(&literal, &ss, syntax, theme);
+            let mut html = highlighted_html_for_string(&literal, &ss, syntax, theme)?;
 
             // Syntect adds an inline background which conflicts with our CSS
             assert!(html.starts_with("<pre "));
             html.replace_range(..html.find('>').unwrap() + 1, "<pre>");
 
-            data.value = NodeValue::HtmlBlock(NodeHtmlBlock {
-                literal: html,
-                ..Default::default()
-            });
+            data.value = NodeValue::HtmlBlock(NodeHtmlBlock::new(html));
         }
     }
+    Ok(())
 }
 
 fn expand_images<'a>(root: &'a AstNode<'a>) {
@@ -90,17 +88,14 @@ fn expand_images<'a>(root: &'a AstNode<'a>) {
             if let Some(child_node) = only_child(node);
             if let Some(image_box) = ImageBox::extract_from(child_node);
             then {
-                Some(image_box.render())
+                Some(image_box.to_html())
             } else {
                 None
             }
         };
 
         if let Some(html) = html {
-            node.data.borrow_mut().value = NodeValue::HtmlBlock(NodeHtmlBlock {
-                literal: html.into_string(),
-                ..Default::default()
-            });
+            node.data.borrow_mut().value = NodeValue::HtmlBlock(NodeHtmlBlock::new(html));
             node.children().for_each(|child| child.detach());
         }
     }
@@ -119,13 +114,13 @@ struct ImageBox {
     title: String,
 }
 
-impl Render for ImageBox {
-    fn render(&self) -> Markup {
-        html! {
+impl ToHtml for ImageBox {
+    fn append_html_to(&self, output: &mut Output) {
+        output.push(html! {
             a.image-box href=(self.href.as_deref().unwrap_or(&self.src)) {
                 img src=(self.src) alt=(self.alt) title=(self.title);
             }
-        }
+        });
     }
 }
 
@@ -173,7 +168,7 @@ impl ImageBox {
     }
 }
 
-fn blog_post(publish_date: PublishDate, page: Page<'_>) -> Markup {
+fn blog_post(publish_date: PublishDate, page: Page<'_>) -> Html {
     let head_title = views::comrak_to_text(page.title);
     let draft_prefix = match publish_date {
         PublishDate::Draft => "[DRAFT] ",
