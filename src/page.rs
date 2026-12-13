@@ -1,7 +1,7 @@
 use anyhow::{Context, Result};
 use comrak::{
-    nodes::{AstNode, NodeHeading, NodeValue},
     Arena, Options,
+    nodes::{AstNode, NodeHeading, NodeValue},
 };
 use once_cell::sync::Lazy;
 use std::{fs, path::Path};

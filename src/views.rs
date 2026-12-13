@@ -1,6 +1,6 @@
 use chrono::NaiveDate;
 use comrak::nodes::AstNode;
-use maud::{html, Html, Output, ToHtml, DOCTYPE};
+use maud::{DOCTYPE, Html, Output, ToHtml, html};
 
 use crate::page::COMRAK_OPTIONS;
 

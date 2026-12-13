@@ -1,12 +1,12 @@
-use anyhow::{ensure, Result};
+use anyhow::{Result, ensure};
 use chrono::NaiveDate;
-use comrak::{nodes::AstNode, Arena};
+use comrak::{Arena, nodes::AstNode};
 use itertools::Itertools;
 use lambda_fairy::{
     page::Page,
     views::{self, ComrakRemovePTags},
 };
-use maud::{html, Html};
+use maud::{Html, html};
 use std::{
     env,
     io::{self, Write},

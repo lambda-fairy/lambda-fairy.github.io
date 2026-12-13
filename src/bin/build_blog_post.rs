@@ -1,16 +1,14 @@
-use anyhow::{ensure, Error, Result};
+use anyhow::{Error, Result, ensure};
 use chrono::NaiveDate;
 use comrak::{
-    self,
+    self, Arena,
     nodes::{AstNode, NodeCodeBlock, NodeHtmlBlock, NodeValue},
-    Arena,
 };
-use if_chain::if_chain;
 use lambda_fairy::{
     page::Page,
     views::{self, Comrak, ComrakRemovePTags},
 };
-use maud::{html, Html, Output, ToHtml};
+use maud::{Html, Output, ToHtml, html};
 use std::{
     env, io,
     io::Write,
@@ -83,15 +81,13 @@ fn highlight_code<'a>(root: &'a AstNode<'a>) -> Result<()> {
 
 fn expand_images<'a>(root: &'a AstNode<'a>) {
     for node in root.children() {
-        let html = if_chain! {
-            if let NodeValue::Paragraph = node.data.borrow().value;
-            if let Some(child_node) = only_child(node);
-            if let Some(image_box) = ImageBox::extract_from(child_node);
-            then {
-                Some(image_box.to_html())
-            } else {
-                None
-            }
+        let html = if let NodeValue::Paragraph = node.data.borrow().value
+            && let Some(child_node) = only_child(node)
+            && let Some(image_box) = ImageBox::extract_from(child_node)
+        {
+            Some(image_box.to_html())
+        } else {
+            None
         };
 
         if let Some(html) = html {
@@ -128,16 +124,17 @@ impl ImageBox {
     fn extract_from<'a>(node: &'a AstNode<'a>) -> Option<Self> {
         let mut data = node.data.borrow_mut();
         if let NodeValue::Link(link) = &mut data.value {
-            if_chain! {
-                if let Some(child_node) = only_child(node);
-                if let Some(inner_image_box @ Self { href: None, .. }) =
-                    Self::extract_from_image(child_node);
-                then {
-                    let href = mem::take(&mut link.url);
-                    Some(Self { href: Some(href), ..inner_image_box })
-                } else {
-                    None
-                }
+            if let Some(child_node) = only_child(node)
+                && let Some(inner_image_box @ Self { href: None, .. }) =
+                    Self::extract_from_image(child_node)
+            {
+                let href = mem::take(&mut link.url);
+                Some(Self {
+                    href: Some(href),
+                    ..inner_image_box
+                })
+            } else {
+                None
             }
         } else {
             drop(data);
