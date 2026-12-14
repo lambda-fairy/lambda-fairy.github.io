@@ -4,7 +4,9 @@ use comrak::{
     nodes::{AstNode, NodeHeading, NodeValue},
 };
 use once_cell::sync::Lazy;
-use std::{fs, path::Path};
+use salsa::Database;
+
+use crate::source::Source;
 
 #[derive(Clone, Copy)]
 pub struct Page<'a> {
@@ -13,10 +15,8 @@ pub struct Page<'a> {
 }
 
 impl<'a> Page<'a> {
-    pub fn load(arena: &'a Arena<'a>, path: impl AsRef<Path>) -> Result<Self> {
-        let path = path.as_ref();
-        let buffer = fs::read_to_string(path)?;
-        let content = comrak::parse_document(arena, &buffer, &COMRAK_OPTIONS);
+    pub fn parse(db: &dyn Database, arena: &'a Arena<'a>, source: &Source) -> Result<Self> {
+        let content = comrak::parse_document(arena, source.content(db), &COMRAK_OPTIONS);
 
         let title = content
             .first_child()
@@ -32,7 +32,7 @@ impl<'a> Page<'a> {
                     false
                 }
             })
-            .with_context(|| format!("{}: missing title", path.display()))?;
+            .with_context(|| format!("{}: missing title", source.slug(db)))?;
 
         Ok(Self { title, content })
     }

@@ -1,45 +1,39 @@
-use anyhow::{Result, ensure};
+use anyhow::Result;
 use comrak::{Arena, nodes::AstNode};
-use itertools::Itertools;
-use lambda_fairy::{
+use maud::{Html, html};
+use salsa::Accumulator;
+use time::Date;
+
+use crate::{
+    db::{Db, Diagnostic},
     page::Page,
+    source::{PublishDate, Sources},
     views::{self, ComrakRemovePTags},
 };
-use maud::{Html, html};
-use std::{
-    env,
-    io::{self, Write},
-};
-use time::{Date, macros::format_description};
 
-fn main() -> Result<()> {
-    let args = env::args().collect::<Vec<_>>();
-    ensure!(
-        !args.is_empty() && args[1..].iter().all(|arg| arg.split(':').count() >= 3),
-        format!("Usage: {} SLUG:INPUT_FILE ...", args[0]),
-    );
-    let entries: Vec<(&str, &str, &str)> = args[1..]
-        .iter()
-        .map(|arg| arg.splitn(3, ':').collect_tuple().unwrap())
-        .collect::<Vec<_>>();
-    build(&entries)
+#[salsa::tracked(returns(as_ref))]
+pub fn render_blog_manifest(db: &dyn Db, sources: Sources) -> Option<String> {
+    match render_blog_manifest_inner(db, sources) {
+        Ok(value) => Some(value),
+        Err(error) => {
+            Diagnostic { error }.accumulate(db);
+            None
+        }
+    }
 }
 
-fn build(entries: &[(&str, &str, &str)]) -> Result<()> {
+fn render_blog_manifest_inner(db: &dyn Db, sources: Sources) -> Result<String> {
     let arena = Arena::new();
 
-    let mut entries: Vec<BlogEntry> = entries
-        .iter()
-        .map(|&(date, slug, input_path)| {
-            let date = Date::parse(date, &format_description!("[year]-[month]-[day]"))?;
-            let page = Page::load(&arena, input_path)?;
-            Ok(BlogEntry {
-                date,
-                slug: slug.to_string(),
-                title: page.title,
-            })
-        })
-        .collect::<Result<_>>()?;
+    let mut entries = Vec::new();
+    for source in sources.sources(db).values() {
+        let PublishDate::Published { date } = source.date(db) else {
+            continue;
+        };
+        let slug = source.slug(db).to_owned();
+        let title = Page::parse(db, &arena, source)?.title;
+        entries.push(BlogEntry { date, slug, title });
+    }
 
     entries.sort_by(|a, b| {
         Ord::cmp(&a.date, &b.date)
@@ -47,13 +41,7 @@ fn build(entries: &[(&str, &str, &str)]) -> Result<()> {
             .then_with(|| Ord::cmp(&a.slug, &b.slug))
     });
 
-    let markup = blog_manifest(&entries);
-
-    io::stdout()
-        .lock()
-        .write_all(markup.into_string().as_bytes())?;
-
-    Ok(())
+    Ok(blog_manifest(&entries).into_string())
 }
 
 fn blog_manifest(entries: &[BlogEntry<'_>]) -> Html {

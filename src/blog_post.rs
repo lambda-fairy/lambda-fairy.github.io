@@ -1,49 +1,40 @@
-use anyhow::{Error, Result, ensure};
+use std::mem;
+
+use anyhow::Result;
 use comrak::{
     self, Arena,
     nodes::{AstNode, NodeCodeBlock, NodeHtmlBlock, NodeValue},
 };
-use lambda_fairy::{
+use maud::{Html, Output, ToHtml, html};
+use salsa::Accumulator;
+use syntect::{highlighting::ThemeSet, html::highlighted_html_for_string, parsing::SyntaxSet};
+
+use crate::{
+    db::{Db, Diagnostic},
     page::Page,
+    source::{PublishDate, Source},
     views::{self, Comrak, ComrakRemovePTags},
 };
-use maud::{Html, Output, ToHtml, html};
-use std::{
-    env, io,
-    io::Write,
-    mem,
-    str::{self, FromStr},
-};
-use syntect::{highlighting::ThemeSet, html::highlighted_html_for_string, parsing::SyntaxSet};
-use time::{Date, macros::format_description};
 
-fn main() -> Result<()> {
-    let args = env::args().collect::<Vec<_>>();
-    ensure!(
-        args.len() == 3,
-        format!(
-            "Usage: {0} YYYY-MM-DD INPUT_FILE\n       {0} 0-draft-0 INPUT_FILE",
-            args[0]
-        ),
-    );
-    build(&args[1], &args[2])
+#[salsa::tracked(returns(as_ref))]
+pub fn render_blog_post(db: &dyn Db, source: Source) -> Option<String> {
+    match render_blog_post_inner(db, source) {
+        Ok(value) => Some(value),
+        Err(error) => {
+            Diagnostic { error }.accumulate(db);
+            None
+        }
+    }
 }
 
-fn build(publish_date: &str, input_path: &str) -> Result<()> {
-    let publish_date = PublishDate::from_str(publish_date)?;
-
+fn render_blog_post_inner(db: &dyn Db, source: Source) -> Result<String> {
     let arena = Arena::new();
-    let page = Page::load(&arena, input_path)?;
+    let page = Page::parse(db, &arena, &source)?;
+
     highlight_code(page.content)?;
     expand_images(page.content);
 
-    let markup = blog_post(publish_date, page);
-
-    io::stdout()
-        .lock()
-        .write_all(markup.into_string().as_bytes())?;
-
-    Ok(())
+    Ok(blog_post(source.date(db), page).into_string())
 }
 
 fn highlight_code<'a>(root: &'a AstNode<'a>) -> Result<()> {
@@ -187,22 +178,4 @@ fn blog_post(publish_date: PublishDate, page: Page<'_>) -> Html {
             (Comrak(page.content))
         },
     )
-}
-
-enum PublishDate {
-    Draft,
-    Published { date: Date },
-}
-
-impl FromStr for PublishDate {
-    type Err = Error;
-
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        if s == "0-draft-0" {
-            Ok(PublishDate::Draft)
-        } else {
-            let date = Date::parse(s, &format_description!("[year]-[month]-[day]"))?;
-            Ok(PublishDate::Published { date })
-        }
-    }
 }
