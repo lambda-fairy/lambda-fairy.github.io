@@ -76,7 +76,6 @@ fn blog_manifest(entries: &[BlogEntry<'_>]) -> Html {
                 em { "shibari" }
                 r#"—the art of connection through rope.
                 I am grateful to everyone who has joined me on this journey.
-                You’re welcome to reach out if this aligns with you.
                 "#
             }
             p {
