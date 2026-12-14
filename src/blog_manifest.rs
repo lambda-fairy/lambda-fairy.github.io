@@ -1,37 +1,36 @@
+use std::path::{Path, PathBuf};
+
 use anyhow::Result;
 use comrak::{Arena, nodes::AstNode};
 use maud::{Html, html};
-use salsa::Accumulator;
 use time::Date;
 
 use crate::{
-    db::{Db, Diagnostic},
+    fresh::is_fresh,
+    output::write_if_changed,
     page::Page,
-    source::{PublishDate, Sources},
+    path_info::{PathInfo, PublishDate},
     views::{self, ComrakRemovePTags},
 };
 
-#[salsa::tracked(returns(as_ref))]
-pub fn render_blog_manifest(db: &dyn Db, sources: Sources) -> Option<String> {
-    match render_blog_manifest_inner(db, sources) {
-        Ok(value) => Some(value),
-        Err(error) => {
-            Diagnostic { error }.accumulate(db);
-            None
-        }
+pub fn build_blog_manifest(output_base: &Path) -> Result<()> {
+    let output_path = output_base.join("index.html");
+    let input_paths: Vec<PathBuf> = glob::glob("blog/*.md")?.collect::<Result<_, _>>()?;
+    if is_fresh(&input_paths, &output_path) {
+        return Ok(());
     }
-}
+    println!("[build] manifest");
 
-fn render_blog_manifest_inner(db: &dyn Db, sources: Sources) -> Result<String> {
     let arena = Arena::new();
 
     let mut entries = Vec::new();
-    for source in sources.sources(db).values() {
-        let PublishDate::Published { date } = source.date(db) else {
+    for input_path in input_paths {
+        let source = PathInfo::load(&input_path)?;
+        let PublishDate::Published { date } = source.date else {
             continue;
         };
-        let slug = source.slug(db).to_owned();
-        let title = Page::parse(db, &arena, source)?.title;
+        let slug = source.slug.to_owned();
+        let title = Page::load(&arena, &input_path)?.title;
         entries.push(BlogEntry { date, slug, title });
     }
 
@@ -41,7 +40,9 @@ fn render_blog_manifest_inner(db: &dyn Db, sources: Sources) -> Result<String> {
             .then_with(|| Ord::cmp(&a.slug, &b.slug))
     });
 
-    Ok(blog_manifest(&entries).into_string())
+    write_if_changed(output_path, blog_manifest(&entries).into_string())?;
+
+    Ok(())
 }
 
 fn blog_manifest(entries: &[BlogEntry<'_>]) -> Html {

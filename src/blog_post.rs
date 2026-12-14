@@ -1,4 +1,4 @@
-use std::mem;
+use std::{mem, path::Path};
 
 use anyhow::Result;
 use comrak::{
@@ -6,35 +6,46 @@ use comrak::{
     nodes::{AstNode, NodeCodeBlock, NodeHtmlBlock, NodeValue},
 };
 use maud::{Html, Output, ToHtml, html};
-use salsa::Accumulator;
 use syntect::{highlighting::ThemeSet, html::highlighted_html_for_string, parsing::SyntaxSet};
 
 use crate::{
-    db::{Db, Diagnostic},
+    fresh::is_fresh,
+    output::write_if_changed,
     page::Page,
-    source::{PublishDate, Source},
+    path_info::{PathInfo, PublishDate},
     views::{self, Comrak, ComrakRemovePTags},
 };
 
-#[salsa::tracked(returns(as_ref))]
-pub fn render_blog_post(db: &dyn Db, source: Source) -> Option<String> {
-    match render_blog_post_inner(db, source) {
-        Ok(value) => Some(value),
-        Err(error) => {
-            Diagnostic { error }.accumulate(db);
-            None
+pub fn build_blog_posts(output_base: &Path) -> Result<()> {
+    for input_path in glob::glob("blog/*.md")? {
+        let input_path = input_path?;
+        let path_info = PathInfo::load(&input_path)?;
+        let output_path = {
+            let mut path = output_base.to_owned();
+            path.push("blog");
+            path.push(&path_info.slug);
+            path.push("index.html");
+            path
+        };
+        if is_fresh(&[&input_path], &output_path) {
+            continue;
         }
+        println!("[build] {}", path_info.slug);
+        build_blog_post(&input_path, &path_info, &output_path)?;
     }
+    Ok(())
 }
 
-fn render_blog_post_inner(db: &dyn Db, source: Source) -> Result<String> {
+fn build_blog_post(input_path: &Path, path_info: &PathInfo, output_path: &Path) -> Result<()> {
     let arena = Arena::new();
-    let page = Page::parse(db, &arena, &source)?;
+    let page = Page::load(&arena, input_path)?;
 
     highlight_code(page.content)?;
     expand_images(page.content);
 
-    Ok(blog_post(source.date(db), page).into_string())
+    write_if_changed(output_path, blog_post(path_info.date, page).into_string())?;
+
+    Ok(())
 }
 
 fn highlight_code<'a>(root: &'a AstNode<'a>) -> Result<()> {

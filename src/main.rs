@@ -1,22 +1,34 @@
-use std::{fs, path::Path, thread, time::Duration};
+use std::{env, fs, path::Path, thread, time::Duration};
 
-use anyhow::{Error, Result};
+use anyhow::{Result, bail};
 use lambda_fairy::{
-    blog_manifest::render_blog_manifest,
-    blog_post::render_blog_post,
-    db::{Db, Diagnostic, MyDatabase},
-    source::Sources,
+    assets::build_assets, blog_manifest::build_blog_manifest, blog_post::build_blog_posts,
 };
 use notify_debouncer_mini::{DebouncedEventBatch, notify::RecursiveMode};
 
 fn main() -> Result<()> {
-    let db = MyDatabase::new();
+    let output_base = Path::new("_site");
 
+    let mut args = env::args();
+    args.next();
+    match args.next().as_deref() {
+        None => build(output_base),
+        Some("clean") => {
+            fs::remove_dir_all(output_base)?;
+            Ok(())
+        }
+        Some("watch") => watch(output_base),
+        Some(arg) => bail!("unknown option: {arg}"),
+    }
+}
+
+fn watch(output_base: &Path) -> Result<()> {
+    let output_base_clone = output_base.to_owned();
     let mut debouncer = notify_debouncer_mini::new_debouncer(
         Duration::from_millis(200),
         move |result| match result {
             Ok(DebouncedEventBatch::Events(_) | DebouncedEventBatch::Rescan) => {
-                if let Err(error) = rebuild(&db) {
+                if let Err(error) = build(&output_base_clone) {
                     println!("error: {error}");
                 }
             }
@@ -27,60 +39,17 @@ fn main() -> Result<()> {
 
     debouncer
         .watcher()
-        .watch(Path::new("blog"), RecursiveMode::NonRecursive)?;
+        .watch(Path::new("."), RecursiveMode::Recursive)?;
 
-    println!("meow");
+    println!("watching...");
     loop {
         thread::sleep(Duration::from_hours(1));
     }
 }
 
-fn rebuild(db: &dyn Db) -> Result<()> {
-    let sources = Sources::load(db, "blog")?;
-    let mut ok = true;
-
-    let manifest = render_blog_manifest(db, sources);
-    report(
-        "manifest",
-        render_blog_manifest::accumulated(db, sources),
-        &mut ok,
-    );
-    if let Some(manifest) = manifest {
-        write_if_changed("_site/index.html", manifest)?;
-    }
-
-    for &source in sources.sources(db).values() {
-        let post = render_blog_post(db, source);
-        let slug = source.slug(db);
-        report(slug, render_blog_post::accumulated(db, source), &mut ok);
-        if let Some(post) = post {
-            write_if_changed(format!("_site/blog/{slug}/index.html"), post)?;
-        }
-    }
-
-    if ok {
-        Ok(())
-    } else {
-        Err(Error::msg("compilation failed"))
-    }
-}
-
-fn report(label: &str, diagnostics: Vec<&Diagnostic>, ok: &mut bool) {
-    *ok &= diagnostics.is_empty();
-    for Diagnostic { error } in diagnostics {
-        println!("[{label}]: {error}");
-    }
-}
-
-fn write_if_changed(path: impl AsRef<Path>, content: &str) -> Result<()> {
-    let path = path.as_ref();
-    if fs::read_to_string(path).is_ok_and(|old_content| old_content == content) {
-        return Ok(());
-    }
-    println!("write {}", path.display());
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)?;
-    }
-    fs::write(path, content)?;
+fn build(output_base: &Path) -> Result<()> {
+    build_blog_manifest(output_base)?;
+    build_blog_posts(output_base)?;
+    build_assets(output_base)?;
     Ok(())
 }

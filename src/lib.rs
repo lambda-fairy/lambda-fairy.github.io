@@ -1,6 +1,8 @@
+pub mod assets;
 pub mod blog_manifest;
 pub mod blog_post;
-pub mod db;
+pub mod fresh;
+pub mod output;
 pub mod page;
-pub mod source;
+pub mod path_info;
 pub mod views;
