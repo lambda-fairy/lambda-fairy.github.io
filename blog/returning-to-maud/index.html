@@ -1,0 +1,153 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Returning to Maud
+ 〜 the following are equivalent</title><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Libre+Franklin:ital,wght@0,400;0,500;0,700;0,900;1,400;1,500;1,700"><link rel="stylesheet" href="/styles.css"><meta name="theme-color" content="#6b5391"><meta name="viewport" content="width=device-width"><header><h1><a href="/">tfae</a><script>
+                        const headerLink = document.currentScript.previousElementSibling;
+                        headerLink.addEventListener('click', () => {
+                            const bottom = window.getComputedStyle(headerLink).getPropertyValue('bottom');
+                            headerLink.style.bottom = bottom;
+                            sessionStorage.setItem('headerClicked', bottom);
+                        });
+                        const previousBottom = sessionStorage.getItem('headerClicked');
+                        if (previousBottom) {
+                            sessionStorage.removeItem('headerClicked');
+                            headerLink.style.bottom = previousBottom;
+                            headerLink.style.transition = 'none';
+                            setTimeout(() => {
+                                headerLink.style.bottom = '';
+                                headerLink.style.transition = '';
+                            });
+                        }
+                    </script></h1></header><main><h1>Returning to Maud</h1><p><small><time datetime="2026-12-14">December 14, 2026</time></small></p><blockquote>
+<p><a href="https://maud.lambda.xyz">Maud</a> is a macro for writing HTML inside Rust.
+This approach enables type safety, simple deployment, and low runtime overhead.</p>
+</blockquote>
+<p>Maud is a very old library.
+It’s one of the first Rust procedural macros ever written—back when Rust didn’t even have a stable API for them.</p>
+<p>Recently, now that I have some free time, I’ve taken the opportunity to revisit past decisions and clean things up.
+Here are a few changes I’ve landed, and one that I’d like to work on next.</p>
+<h2 id="rename-api-types">Rename API types<a href="#rename-api-types" aria-label="Link to heading 'Rename API types'" data-heading-content="Rename API types" class="anchor"></a></h2>
+<p>The core Maud types were called <code>Markup</code>, <code>PreEscaped</code>, and <code>Render</code>.
+These names were inspired by a Haskell library called <a href="https://hackage.haskell.org/package/blaze-markup"><code>blaze-markup</code></a>, which generates both HTML and XML with the same syntax.</p>
+<p>However, since then, I’ve oriented Maud toward generating HTML only.
+And I’ve gotten feedback that the names were confusing.
+So now the types are called <a href="https://docs.rs/maud/*/maud/struct.Html.html"><code>Html</code></a> and <a href="https://docs.rs/maud/*/maud/trait.ToHtml.html"><code>ToHtml</code></a>, and it’s clear what they mean.</p>
+<h2 id="use-cowstr-instead-of-t-asrefstr">Use <code>Cow&lt;str&gt;</code> instead of <code>T: AsRef&lt;str&gt;</code><a href="#use-cowstr-instead-of-t-asrefstr" aria-label="Link to heading 'Use Cow&lt;str&gt; instead of T: AsRef&lt;str&gt;'" data-heading-content="Use Cow&lt;str&gt; instead of T: AsRef&lt;str&gt;" class="anchor"></a></h2>
+<p>The <code>Html</code> type (which used to be called <code>PreEscaped</code>) originally wrapped any type that implemented <code>AsRef&lt;str&gt;</code>.
+However, as time went on, it became apparent that it’s only used for <code>String</code> (for dynamic content) and <code>&amp;'static str</code> (for constants).</p>
+<p>That’s why the library now uses <a href="https://doc.rust-lang.org/std/borrow/enum.Cow.html"><code>Cow&lt;'static, str&gt;</code></a> which selects between these two choices at runtime.
+The performance impact is negligible and it’s one fewer generic parameter to think about.</p>
+<h2 id="lazy-rendering">Lazy rendering<a href="#lazy-rendering" aria-label="Link to heading 'Lazy rendering'" data-heading-content="Lazy rendering" class="anchor"></a></h2>
+<p>Maud’s entry point is the <a href="https://docs.rs/maud/*/maud/macro.html.html"><code>html!</code></a> macro, which allocates a new buffer on the heap every time it’s called.</p>
+<p>To be clear, heap allocations are okay!
+The problem is <em>perception</em>.</p>
+<p>If you’re aware of it, the knowledge that every <code>html!</code> call allocates can feel grating.
+Most people who raise this issue aren’t driven by metrics; they’re driven by the niggling feeling that they’re leaving performance gains on the table, no matter how small.<sup class="footnote-ref"><a href="#fn-metrics" id="fnref-metrics" data-footnote-ref>1</a></sup></p>
+<p>With that in mind, I introduced a separate entry point: the <a href="https://docs.rs/maud/*/maud/macro.html_lazy.html"><code>html_lazy!</code></a> macro.
+Instead of allocating a new buffer, it constructs a closure that writes to an existing one.</p>
+<p>The reason it’s a separate macro, instead of changing <code>html!</code>, is ergonomics.
+Using closures means that every invocation is a distinct concrete type.
+It also adds ceremony about which parameters are moved or borrowed.
+Code like this example (adapted from a <a href="https://github.com/linebender/kompari/blob/2643680d3e54a34b354a2dac5c62765c49d86176/kompari_html/src/report.rs#L250-L254">real project</a>) would be difficult to express with a closure-based design.</p>
+<pre>
+<span style="font-style:italic;color:#969896;">// Renders a list of `Html` objects, returning early on error.
+</span><span style="font-weight:bold;color:#a71d5d;">let</span><span style="color:#323232;"> rendered_diffs: Vec&lt;Html&gt; </span><span style="font-weight:bold;color:#a71d5d;">=</span><span style="color:#323232;"> diffs
+</span><span style="color:#323232;">    .</span><span style="color:#62a35c;">par_iter</span><span style="color:#323232;">()
+</span><span style="color:#323232;">    .</span><span style="color:#62a35c;">enumerate</span><span style="color:#323232;">()
+</span><span style="color:#323232;">    .</span><span style="color:#62a35c;">map</span><span style="color:#323232;">(|(id, pair_diff)| </span><span style="color:#62a35c;">render_pair_diff</span><span style="color:#323232;">(config, id, pair_diff))
+</span><span style="color:#323232;">    .collect::&lt;kompari::Result&lt;Vec&lt;</span><span style="font-weight:bold;color:#a71d5d;">_</span><span style="color:#323232;">&gt;&gt;&gt;()</span><span style="font-weight:bold;color:#a71d5d;">?</span><span style="color:#323232;">;
+</span></pre>
+<p>Ergonomics is also why this approach is feasible now.
+Rust 2024 introduced <a href="https://rust-lang.github.io/rfcs/3498-lifetime-capture-rules-2024.html">implicit lifetime captures in <code>impl Trait</code></a>, which allows for code like this:</p>
+<pre>
+<span style="font-weight:bold;color:#a71d5d;">fn </span><span style="font-weight:bold;color:#795da3;">borrows_argument</span><span style="color:#323232;">(name: </span><span style="font-weight:bold;color:#a71d5d;">&amp;str</span><span style="color:#323232;">) -&gt; impl ToHtml {
+</span><span style="color:#323232;">    html_lazy! {
+</span><span style="color:#323232;">        </span><span style="color:#183691;">&quot;Hello, my name is&quot; </span><span style="color:#323232;">(name)
+</span><span style="color:#323232;">    }
+</span><span style="color:#323232;">}
+</span></pre>
+<p>Without implicit capture, the lifetimes would need to be written explicitly:<sup class="footnote-ref"><a href="#fn-pedantry" id="fnref-pedantry" data-footnote-ref>2</a></sup></p>
+<pre>
+<span style="font-weight:bold;color:#a71d5d;">fn </span><span style="font-weight:bold;color:#795da3;">borrows_argument</span><span style="color:#323232;">&lt;</span><span style="font-weight:bold;color:#a71d5d;">&#39;a</span><span style="color:#323232;">&gt;(name: </span><span style="font-weight:bold;color:#a71d5d;">&amp;&#39;a str</span><span style="color:#323232;">) -&gt; impl ToHtml </span><span style="font-weight:bold;color:#a71d5d;">+ &#39;a </span><span style="color:#323232;">{
+</span><span style="color:#323232;">    </span><span style="font-style:italic;color:#969896;">// ...
+</span><span style="color:#323232;">}
+</span></pre>
+<h2 id="future-context-aware-escaping">Future: context-aware escaping<a href="#future-context-aware-escaping" aria-label="Link to heading 'Future: context-aware escaping'" data-heading-content="Future: context-aware escaping" class="anchor"></a></h2>
+<p><a href="https://latte.nette.org/en/safety-first">Context-aware escaping</a> is the bane of my existence.
+Every time it comes up, I spend hours thinking about different designs and get nothing else done.
+I would love to land it once and for all and never think about it again.</p>
+<p>Jokes aside, context awareness is the observation that different parts of HTML syntax treat content differently.
+For example, inside a paragraph (<code>&lt;p&gt;</code>), it’s invalid to have a literal <code>&lt;</code> as that can close the paragraph prematurely.
+Instead, it’s <em>escaped</em> using the <code>&amp;lt;</code> sequence:</p>
+<pre>
+<span style="color:#323232;">&lt;</span><span style="color:#63a35c;">p</span><span style="color:#323232;">&gt;6 is less than 7, that is, 6 </span><span style="color:#0086b3;">&amp;lt;</span><span style="color:#323232;"> 7.&lt;/</span><span style="color:#63a35c;">p</span><span style="color:#323232;">&gt;
+</span></pre>
+<p>On the other hand, inside an attribute delimited by double quotes, the character to watch out for is the double quote itself:</p>
+<pre>
+<span style="color:#323232;">&lt;</span><span style="color:#63a35c;">img
+</span><span style="color:#323232;">    </span><span style="color:#795da3;">src</span><span style="color:#323232;">=</span><span style="color:#183691;">&quot;pony.png&quot;
+</span><span style="color:#323232;">    </span><span style="color:#795da3;">title</span><span style="color:#323232;">=</span><span style="color:#183691;">&quot;The pony known as </span><span style="color:#0086b3;">&amp;quot;</span><span style="color:#183691;">Pinkie Pie</span><span style="color:#0086b3;">&amp;quot;</span><span style="color:#183691;">&quot;</span><span style="color:#323232;">&gt;
+</span></pre>
+<p>(In fact, the HTML parsing specification <a href="https://html.spec.whatwg.org/multipage/parsing.html#attribute-value-(double-quoted)-state">doesn’t care</a> about <code>&lt;</code> characters inside quoted attribute values, though it might look suspicious to a human reading it.)</p>
+<p>And <code>&lt;script&gt;</code> elements don’t accept HTML entities at all—they must use JavaScript string escapes instead:</p>
+<pre>
+<span style="color:#323232;">&lt;</span><span style="color:#63a35c;">script</span><span style="color:#323232;">&gt;
+</span><span style="color:#323232;">    alert(</span><span style="color:#183691;">&quot;6 is less than 7, that is, 6 </span><span style="color:#0086b3;">\x3C</span><span style="color:#183691;"> 7.&quot;</span><span style="color:#323232;">);
+</span><span style="color:#323232;">&lt;/</span><span style="color:#63a35c;">script</span><span style="color:#323232;">&gt;
+</span></pre>
+<p>A context-aware template library has to model all these distinctions (and more), and expose them to the user in a way that makes sense.</p>
+<p>Ultimately, context-aware escaping is a huge API design problem.
+We have prior art in <a href="https://pkg.go.dev/html/template"><code>html/template</code></a> and <a href="https://developer.mozilla.org/en-US/docs/Web/API/Trusted_Types_API">Trusted Types</a>, but still it’s a lot of effort to translate these ideas into idiomatic Rust.
+It’s an amazing feature, though, and I’m keen to add it to Maud next.</p>
+<h2 id="the-purpose-of-maud">The purpose of Maud<a href="#the-purpose-of-maud" aria-label="Link to heading 'The purpose of Maud'" data-heading-content="The purpose of Maud" class="anchor"></a></h2>
+<p>This brings up an interesting question.
+Given all the high-quality HTML template libraries out there, what is the purpose of Maud?</p>
+<p>I think that <strong>Maud excels for small-scale development</strong>.
+It’s for that debug dashboard, image analysis report, or personal blog.</p>
+<p>It’s also a <strong>testbed for experimental ideas</strong>.
+I haven’t mentioned them yet, but <a href="https://content-security-policy.com/nonce/">CSP nonces</a> and <a href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/template#out-of-order_patching">out-of-order patching</a> both seem very interesting, and I’d love to explore them in the future.</p>
+<p>Context-aware escaping aligns perfectly with both of these principles.
+Someone who’s adding a web frontend as a side project won’t have an in-depth understanding of HTML parsing rules, and might fall into traps like mixing user inputs in JavaScript.
+Having the library enforce security makes web development more accessible, in the same way that Rust expands the audience for systems programming.</p>
+<p>It’s an exciting time to return to Rust and Maud, and I’m looking forward to seeing where these ideas can go.</p>
+<a class="image-box" href="https://www.deviantart.com/tikrs007/art/Pinkie-Huggg-798402843"><img src="/images/2026/pinkie-hug.jpg" alt="Pinkie Pie, a pink pony, hugging Maud Pie, her gray sister.
+" title=""></a>
+<section class="footnotes" data-footnotes>
+<ol>
+<li id="fn-metrics">
+<p>For concrete metrics, see benchmarks for <a href="https://web.archive.org/web/20260625233035/https://askama-rs.github.io/template-benchmark/results.svg">Maud vs Hypertext</a>. <a href="#fnref-metrics" class="footnote-backref" data-footnote-backref data-footnote-backref-idx="1" aria-label="Back to reference 1">↩</a></p>
+</li>
+<li id="fn-pedantry">
+<p>As mentioned in the RFC, this is technically incorrect, and should be <code>impl use&lt;'a&gt; ToHtml</code> instead. <a href="#fnref-pedantry" class="footnote-backref" data-footnote-backref data-footnote-backref-idx="2" aria-label="Back to reference 2">↩</a></p>
+</li>
+</ol>
+</section>
+</main><script>
+                async function inlineSVG(imgElement) {
+                    const altText = imgElement.alt;
+                    const placeholder = document.createElement('div');
+                    imgElement.replaceWith(placeholder);
+                    try {
+                        const text = await (await fetch(imgElement.src)).text();
+                        const svgElement = new DOMParser().parseFromString(text, 'image/svg+xml').rootElement;
+                        svgElement.removeAttribute('width');
+                        svgElement.removeAttribute('height');
+                        svgElement.prepend(createSVGTitle(altText));
+                        placeholder.replaceWith(svgElement);
+                    } catch (e) {
+                        console.error(e);
+                        placeholder.replaceWith(imgElement);
+                    }
+                }
+                function createSVGTitle(text) {
+                    const element = document.createElementNS('http://www.w3.org/2000/svg', 'title');
+                    element.textContent = text;
+                    return element;
+                }
+                for (const imgElement of [...document.getElementsByTagName('img')]) {
+                    const src = imgElement.src;
+                    if (!src.endsWith('.svg')) continue;
+                    if (new URL(src).host !== location.host) continue;
+                    inlineSVG(imgElement);
+                }
+            </script>
+<script src="//static.getclicky.com/js"></script><script>try{ clicky.init(100874553); }catch(e){}</script>
+<noscript><p><img alt="" width="1" height="1" src="//in.getclicky.com/100874553ns.gif"></p></noscript>
